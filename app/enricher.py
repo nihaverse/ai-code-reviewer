@@ -86,8 +86,8 @@ def parse_response(text: str) -> dict[int, Verdict]:
 def _enrich_batch(root: Path, batch: list[Finding], llm: LLMClient) -> list[Finding]:
     try:
         text = llm.generate(build_prompt(root, batch))
-    except Exception:
-        logger.exception("LLM call failed, returning findings unchanged")
+    except Exception as err:
+        logger.warning("LLM call failed, returning findings unchanged: %s", err)
         return batch
     verdicts = parse_response(text)
     out: list[Finding] = []

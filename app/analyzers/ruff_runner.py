@@ -7,8 +7,16 @@ from pathlib import Path
 from app.schemas import Finding
 
 
+LOW_BUG_RULES = {"F401", "F841", "F541", "F811"}
+HIGH_BUG_RULES = {"F821", "F823"}  # undefined names
+
+
 def _classify(code: str) -> tuple[str, str]:
     """Map a Ruff rule code to (category, severity)."""
+    if code in HIGH_BUG_RULES:
+        return "bug", "high"
+    if code in LOW_BUG_RULES:
+        return "bug", "low"
     if code.startswith(("F", "B")):
         return "bug", "medium"
     return "style", "low"

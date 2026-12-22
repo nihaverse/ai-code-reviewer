@@ -25,3 +25,4 @@ def run_review(repo_url: str, use_llm: bool = True) -> list[Finding]:
         return findings
     finally:
         shutil.rmtree(root, onerror=_force_remove)
+        
