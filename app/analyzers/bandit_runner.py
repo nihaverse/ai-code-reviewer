@@ -18,6 +18,10 @@ def run_bandit(root: Path) -> list[Finding]:
     )
     findings: list[Finding] = []
     for item in json.loads(result.stdout or "{}").get("results", []):
+        if item["test_id"] == "B105":
+            secret = item["issue_text"].split(": ", 1)[-1].strip("'\"")
+            if " " in secret:  # a message like 'Passwords do not match.', not a secret
+                continue
         findings.append(
             Finding(
                 file=Path(os.path.relpath(item["filename"], root)).as_posix(),
