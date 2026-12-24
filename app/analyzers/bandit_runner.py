@@ -5,11 +5,13 @@ import sys
 from pathlib import Path
 
 from app.schemas import Finding
+from app.analyzers.excludes import NOISE_DIRS, NOISE_FILES
 
 
 def run_bandit(root: Path) -> list[Finding]:
+    excluded = ",".join([f"*/{d}/*" for d in NOISE_DIRS] + [f"*/{f}" for f in NOISE_FILES])
     result = subprocess.run(
-        [sys.executable, "-m", "bandit", "-r", str(root), "-f", "json", "-q"],
+        [sys.executable, "-m", "bandit", "-r", str(root), "-f", "json", "-q", "-x", excluded,],
         capture_output=True,
         text=True,
         timeout=120,

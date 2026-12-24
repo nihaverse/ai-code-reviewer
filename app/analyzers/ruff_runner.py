@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from app.schemas import Finding
+from app.analyzers.excludes import NOISE_DIRS, NOISE_FILES
 
 
 LOW_BUG_RULES = {"F401", "F841", "F541", "F811"}
@@ -27,7 +28,9 @@ def run_ruff(root: Path) -> list[Finding]:
         [
             sys.executable, "-m", "ruff", "check",
             "--isolated", "--no-cache",
+            "--extend-exclude", ",".join(NOISE_DIRS + NOISE_FILES),
             "--select", "F,B,E,W",
+            "--ignore", "E501,W291,W293",
             "--output-format", "json",
             str(root),
         ],
