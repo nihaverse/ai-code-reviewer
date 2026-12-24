@@ -7,10 +7,12 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.llm.base import LLMClient
 from app.schemas import Finding
+from collections import Counter
 
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 10
+LOW_SEVERITY_CAP_PER_RULE = 5
 MAX_LLM_CALLS = 5
 FALSE_POSITIVE_THRESHOLD = 0.7
 
@@ -113,9 +115,19 @@ def _enrich_batch(root: Path, batch: list[Finding], llm: LLMClient) -> list[Find
 def enrich_findings(
     root: Path, findings: list[Finding], llm: LLMClient
 ) -> list[Finding]:
-    # Style issues are self-explanatory: don't spend LLM quota on them.
-    targets = [f for f in findings if f.category != "style"]
-    skipped = [f for f in findings if f.category == "style"]
+    targets: list[Finding] = []
+    skipped: list[Finding] = []
+    seen: Counter[str] = Counter()
+    for f in findings:
+        if f.category == "style":
+            skipped.append(f)  # self-explanatory: don't spend quota
+            continue
+        if f.severity == "low":
+            seen[f.rule_id] += 1
+            if seen[f.rule_id] > LOW_SEVERITY_CAP_PER_RULE:
+                skipped.append(f)  # repetitive: the first few are enough
+                continue
+        targets.append(f)
 
     result: list[Finding] = []
     batches = [
