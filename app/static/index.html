@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Code Reviewer</title>
+</head>
+<body>
+  <h1>AI Code Reviewer</h1>
+  <form id="review-form">
+    <input id="repo-url" type="url" size="50" required
+           placeholder="https://github.com/owner/repo">
+    <label><input id="use-llm" type="checkbox" checked> Use LLM explanations</label>
+    <button id="submit-btn" type="submit">Review</button>
+  </form>
+  <p id="status"></p>
+  <pre id="output"></pre>
+  <script src="/static/app.js"></script>
+</body>
+</html>
