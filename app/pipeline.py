@@ -9,6 +9,8 @@ from app.schemas import Finding
 from app.ranking import rank_findings
 from app.enricher import enrich_findings
 from app.llm.gemini import GeminiClient
+from app.indexer import build_index
+from app.scanner import scan_repo
 
 
 def _force_remove(func, path, _exc):
@@ -21,7 +23,8 @@ def run_review(repo_url: str, use_llm: bool = True) -> list[Finding]:
     try:
         findings = rank_findings(run_ruff(root) + run_bandit(root))
         if use_llm:
-            findings = enrich_findings(root, findings, GeminiClient())
+            index = build_index(root, scan_repo(root))
+            findings = enrich_findings(root, findings, GeminiClient(), index)
         return findings
     finally:
         shutil.rmtree(root, onerror=_force_remove)
