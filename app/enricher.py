@@ -17,6 +17,7 @@ BATCH_SIZE = 10
 LOW_SEVERITY_CAP_PER_RULE = 5
 MAX_LLM_CALLS = 5
 FALSE_POSITIVE_THRESHOLD = 0.7
+REFERENCED_LINE = re.compile(r"from line (\d+)")
 
 
 class Verdict(BaseModel):
@@ -50,8 +51,12 @@ def build_prompt(
     blocks = []
     for i, f in enumerate(findings):
         code = (build_context(root, index, f) if index else "") or get_snippet(
-            root, f.file, f.line
+            root, f.file, f.line, context=20
         )
+        match = REFERENCED_LINE.search(f.message)
+        if match:
+            other = get_snippet(root, f.file, int(match.group(1)), context=2)
+            code += f"\nRelated line {match.group(1)}:\n{other}"
         blocks.append(
             f"[{i}] tool={f.source} rule={f.rule_id} file={f.file} line={f.line}\n"
             f"message: {f.message}\n"
