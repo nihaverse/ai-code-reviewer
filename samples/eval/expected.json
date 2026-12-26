@@ -1,0 +1,14 @@
+[
+  {"file": "auth.py", "line": 4, "category": "security", "description": "hardcoded secret key", "tool_detectable": true},
+  {"file": "auth.py", "line": 8, "category": "security", "description": "SQL injection via string formatting", "tool_detectable": true},
+  {"file": "auth.py", "line": 13, "category": "security", "description": "weak MD5 password hash", "tool_detectable": true},
+  {"file": "auth.py", "line": 22, "category": "bug", "description": "owner check is inverted (!= should be ==)", "tool_detectable": false},
+  {"file": "utils.py", "line": 7, "category": "security", "description": "shell=True command injection", "tool_detectable": true},
+  {"file": "utils.py", "line": 12, "category": "security", "description": "unsafe pickle.loads", "tool_detectable": true},
+  {"file": "utils.py", "line": 16, "category": "security", "description": "insecure tempfile.mktemp", "tool_detectable": true},
+  {"file": "utils.py", "line": 22, "category": "bug", "description": "bare except silently swallows errors", "tool_detectable": true},
+  {"file": "utils.py", "line": 27, "category": "bug", "description": "division by zero on empty list", "tool_detectable": false},
+  {"file": "utils.py", "line": 31, "category": "bug", "description": "off-by-one: returns n-1 items", "tool_detectable": false},
+  {"file": "inventory.py", "line": 10, "category": "bug", "description": "stock can go negative", "tool_detectable": false},
+  {"file": "inventory.py", "line": 21, "category": "bug", "description": "unused variable", "tool_detectable": true}
+]
