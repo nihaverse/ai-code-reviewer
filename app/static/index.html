@@ -4,17 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI Code Reviewer</title>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <h1>AI Code Reviewer</h1>
-  <form id="review-form">
-    <input id="repo-url" type="url" size="50" required
-           placeholder="https://github.com/owner/repo">
-    <label><input id="use-llm" type="checkbox" checked> Use LLM explanations</label>
-    <button id="submit-btn" type="submit">Review</button>
-  </form>
-  <p id="status"></p>
-  <pre id="output"></pre>
+  <main>
+    <h1>AI Code Reviewer</h1>
+    <p class="subtitle">Bugs, security issues and style problems, with context-aware fixes.</p>
+    <form id="review-form">
+      <input id="repo-url" type="url" required placeholder="https://github.com/owner/repo">
+      <label class="toggle"><input id="use-llm" type="checkbox" checked> Use LLM explanations</label>
+      <button id="submit-btn" type="submit">Review</button>
+    </form>
+    <p id="status"></p>
+    <div id="summary"></div>
+    <div id="results"></div>
+  </main>
   <script src="/static/app.js"></script>
 </body>
 </html>
