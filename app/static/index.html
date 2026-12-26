@@ -17,6 +17,22 @@
     </form>
     <p id="status"></p>
     <div id="summary"></div>
+        <div id="filters" class="filters" hidden>
+      <select id="filter-category">
+        <option value="all">All categories</option>
+        <option value="security">Security</option>
+        <option value="bug">Bugs</option>
+        <option value="style">Style</option>
+      </select>
+      <select id="filter-severity">
+        <option value="all">All severities</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <label class="toggle"><input id="hide-fp" type="checkbox"> Hide likely false positives</label>
+      <span id="shown-count"></span>
+    </div>
     <div id="results"></div>
   </main>
   <script src="/static/app.js"></script>

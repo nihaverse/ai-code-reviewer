@@ -3,6 +3,13 @@ const statusEl = document.getElementById("status");
 const summaryEl = document.getElementById("summary");
 const resultsEl = document.getElementById("results");
 const button = document.getElementById("submit-btn");
+const filtersEl = document.getElementById("filters");
+const categoryEl = document.getElementById("filter-category");
+const severityEl = document.getElementById("filter-severity");
+const hideFpEl = document.getElementById("hide-fp");
+const shownCountEl = document.getElementById("shown-count");
+let allFindings = [];
+let llmUsed = true;
 
 // Build an element and set text safely (textContent never parses HTML).
 function el(tag, className, text) {
@@ -10,6 +17,16 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = text;
   return node;
+}
+
+function noteFor(f) {
+  if (f.category === "style") {
+    return "Style issue: see the tool message above. No AI call needed.";
+  }
+  if (f.severity === "low") {
+    return "No AI explanation: repeated low-severity finding. See the first examples of this rule above.";
+  }
+  return "No AI explanation available for this finding.";
 }
 
 function renderSummary(findings) {
@@ -53,17 +70,35 @@ function renderFinding(f) {
       box.append(el("small", null, `LLM confidence: ${Math.round(f.confidence * 100)}%`));
     }
     card.append(box);
+    } else if (llmUsed) {
+    card.append(el("p", "note", noteFor(f)));
   }
   return card;
 }
+
+function applyFilters() {
+  const shown = allFindings.filter(
+    (f) =>
+      (categoryEl.value === "all" || f.category === categoryEl.value) &&
+      (severityEl.value === "all" || f.severity === severityEl.value) &&
+      !(hideFpEl.checked && f.likely_false_positive)
+  );
+  shownCountEl.textContent = `Showing ${shown.length} of ${allFindings.length}`;
+  resultsEl.replaceChildren(...shown.map(renderFinding));
+}
+
+filtersEl.addEventListener("change", applyFilters);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   button.disabled = true;
   summaryEl.replaceChildren();
   resultsEl.replaceChildren();
+  filtersEl.hidden = true;
   statusEl.textContent = "Analysing… this can take a minute for large repos.";
 
+  llmUsed = document.getElementById("use-llm").checked;  
+    
   try {
     const response = await fetch("/review", {
       method: "POST",
@@ -79,8 +114,10 @@ form.addEventListener("submit", async (event) => {
       return;
     }
     statusEl.textContent = "Done.";
+    allFindings = data;
     renderSummary(data);
-    resultsEl.replaceChildren(...data.map(renderFinding));
+    filtersEl.hidden = false;
+    applyFilters();
   } catch (err) {
     statusEl.textContent = "Request failed: " + err.message;
   } finally {

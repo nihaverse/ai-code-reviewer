@@ -35,3 +35,8 @@ button:disabled { background: #93a8d8; cursor: wait; }
 .ai p { margin: 4px 0 10px; }
 .ai pre { margin: 4px 0 10px; padding: 8px; background: #fff; border: 1px solid #dde1e8; border-radius: 6px; white-space: pre-wrap; overflow-x: auto; }
 .ai small { color: #5b6475; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.filters[hidden] { display: none; }
+.filters select { padding: 8px 10px; border: 1px solid #c9cfda; border-radius: 8px; background: #fff; font-size: 14px; }
+#shown-count { margin-left: auto; color: #5b6475; font-size: 14px; }
+.note { margin: 8px 0 0; font-size: 13px; color: #6b7280; font-style: italic; }
