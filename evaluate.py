@@ -82,9 +82,14 @@ def main() -> None:
     if "--no-llm" in sys.argv:
         return
 
-    full = analyze_local(EVAL_DIR, use_llm=True)
+    explained = analyze_local(EVAL_DIR, use_llm=True, discover=False)
+    kept = [f for f in explained if not f.likely_false_positive]
+    report("static + LLM explanations", [(f.file, f.line) for f in kept], expected)
+
+    full = analyze_local(EVAL_DIR, use_llm=True, discover=True)
     kept = [f for f in full if not f.likely_false_positive]
-    report("static analysis + LLM", [(f.file, f.line) for f in kept], expected)
+    report("full pipeline (static + LLM + discovery)", [(f.file, f.line) for f in kept], expected)
+
     report("LLM only (baseline)", baseline_findings(), expected)
 
 
