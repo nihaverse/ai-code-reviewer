@@ -21,4 +21,3 @@ class Inventory:
             unused = name.upper()
             lines.append(f"{name}: {qty}")
         return "\n".join(lines)
-    
