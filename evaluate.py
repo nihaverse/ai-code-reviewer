@@ -1,5 +1,8 @@
 import json
 import sys
+import re
+
+from app.llm.gemini import GeminiClient
 from pathlib import Path
 
 from app.pipeline import analyze_local
@@ -38,6 +41,38 @@ def report(name: str, preds: list[tuple[str, int]], expected: list[dict]) -> Non
     print()
 
 
+def baseline_findings() -> list[tuple[str, int]]:
+    """Send each file straight to the LLM, with no static analysis."""
+    llm = GeminiClient()
+    preds: list[tuple[str, int]] = []
+    for path in sorted(EVAL_DIR.glob("*.py")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(lines, 1))
+        prompt = (
+            "You are a code reviewer. Find bugs and security vulnerabilities in "
+            "this Python file.\n"
+            "Reply with ONLY a JSON array, no markdown. Each item: "
+            '{"line": <line number>, "issue": "<short description>"}.\n'
+            "If there are no problems, reply [].\n\n"
+            f"File: {path.name}\n{numbered}"
+        )
+        try:
+            text = llm.generate(prompt)
+        except Exception as err:
+            print(f"warning: LLM call failed for {path.name}: {err}")
+            continue
+        cleaned = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
+        try:
+            items = json.loads(cleaned)
+        except json.JSONDecodeError:
+            print(f"warning: could not parse the reply for {path.name}")
+            continue
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("line"), int):
+                preds.append((path.name, item["line"]))
+    return preds
+
+
 def main() -> None:
     expected = load_expected()
 
@@ -50,8 +85,8 @@ def main() -> None:
     full = analyze_local(EVAL_DIR, use_llm=True)
     kept = [f for f in full if not f.likely_false_positive]
     report("static analysis + LLM", [(f.file, f.line) for f in kept], expected)
+    report("LLM only (baseline)", baseline_findings(), expected)
 
 
 if __name__ == "__main__":
     main()
-    
