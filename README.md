@@ -1,8 +1,6 @@
 # AI-Powered Automated Code Review
 
-**Problem Statement:** FT-05 — AI-Powered Automated Code Review
-**Team:** DEV
-**Member:** Niharika Saini (solo)
+An LLM-based tool that analyses source code repositories for bugs, security vulnerabilities and style issues, with context-aware suggestions.
 
 ## Problem
 
@@ -10,21 +8,25 @@ Reviewers spend precious time on routine bugs, security slips and style nits. Th
 
 ## Approach
 
-Static analysis tools find issues first. The LLM only judges and explains what the tools found, using the exact code around each finding. This keeps the LLM grounded and holds down hallucination and quota use.
+Static analysis tools find known bad patterns first. The LLM then does two jobs: it explains and verifies what the tools found, and it reviews whole functions for logic bugs that no rule can catch.
 
 ```
-Repo URL → shallow clone → scan source files → Ruff + Bandit
-        → rank & de-duplicate → LLM explains, verifies, suggests a fix → report
+GitHub repo URL → shallow clone → scan source files → Ruff + Bandit
+  → rank & de-duplicate
+  → LLM explains / verifies each finding (with the enclosing function and its callers)
+  → LLM discovery pass for logic bugs
+  → categorised report (web UI or API)
 ```
 
 Key design points:
 
-- **Grounded findings.** The LLM never hunts for bugs on its own. It sees only flagged snippets, wrapped as untrusted data.
+- **Grounded findings.** Explanations only cover issues the tools flagged. The LLM sees the whole enclosing function and its callers, built from an AST index of the repository, not just one line.
+- **Discovery pass for logic bugs.** Tools find patterns but not intent (an inverted permission check, an off-by-one). The LLM reviews each function for these. Discovered findings must point at a real line inside the function, are labelled `source: "llm"`, carry a "verify before applying" note, and are capped at medium severity.
 - **Mark, never delete.** If the LLM is at least 70% confident a finding is a false positive, it sets `likely_false_positive`. Nothing is removed from the report.
-- **Zero cost.** Free-tier Gemini plus open-source tools. Findings are batched, style issues skip the LLM, and low-severity findings are capped at 5 per rule.
-- **Swappable LLM.** The pipeline talks to a small `LLMClient` interface, so another provider can replace Gemini without touching pipeline code.
+- **Zero cost.** Free-tier Gemini plus open-source tools. Findings are batched, style issues skip the LLM, low-severity findings are capped at 5 explanations per rule, and a review uses at most 5 explanation calls and 3 discovery calls.
 - **Noise control.** Generated and test-only folders (`migrations`, `tests`, `docs`, `examples`) are excluded, as are formatter-level rules (line length, trailing whitespace) and message-style password false positives.
-- **Safety.** Cloned code is only parsed, never executed. File reads are checked to stay inside the repo (symlink protection), and LLM replies are validated with Pydantic.
+- **Swappable LLM.** The pipeline talks to a small `LLMClient` interface, and Gemini calls retry with backoff on 429 and 503 errors.
+- **Safety.** Cloned code is only parsed, never executed. Only `https://github.com/<owner>/<repo>` URLs are accepted, git never prompts for credentials, file reads are checked to stay inside the repo (symlink protection), repository text is passed to the LLM as untrusted data, and LLM replies are validated with Pydantic. The web UI renders findings with `textContent` so repository text can't inject HTML.
 
 ## Tech Stack
 
@@ -32,6 +34,7 @@ Key design points:
 - Ruff (bugs and style) and Bandit (security)
 - Gemini API (`google-genai`), `python-dotenv`
 - `ast` for the function and call index
+- Plain HTML, CSS and JavaScript for the web UI
 - `uv` for dependency management
 
 ## Setup
@@ -39,7 +42,7 @@ Key design points:
 Requirements: Python 3.11+, Git, [uv](https://docs.astral.sh/uv/).
 
 ```
-git clone https://github.com/<your-username>/ai-code-reviewer
+git clone https://github.com/nihaverse/ai-code-reviewer
 cd ai-code-reviewer
 uv sync
 ```
@@ -59,7 +62,8 @@ Get a free key from [Google AI Studio](https://aistudio.google.com). No billing 
 uv run python -m uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs`, expand **POST /review** and send:
+- **Web UI:** open `http://127.0.0.1:8000`, paste a GitHub repository URL and click **Review**. Findings can be filtered by category, severity and likely false positives.
+- **API docs:** `http://127.0.0.1:8000/docs`. Send `POST /review` with:
 
 ```json
 {"repo_url": "https://github.com/<owner>/<repo>", "use_llm": true}
@@ -67,7 +71,7 @@ Open `http://127.0.0.1:8000/docs`, expand **POST /review** and send:
 
 Set `"use_llm": false` for static analysis only (faster, uses no API quota).
 
-Each finding in the response looks like:
+Each finding looks like:
 
 ```json
 {
@@ -89,22 +93,48 @@ Each finding in the response looks like:
 
 ```
 app/
-  main.py          FastAPI app and endpoints
-  schemas.py       Request and Finding models
-  pipeline.py      Clone → analyse → rank → enrich
+  main.py          FastAPI app, /review endpoint, serves the UI
+  schemas.py       Request and Finding models (GitHub-only URL validation)
+  pipeline.py      Clone → analyse → rank → explain → discover
   repo_loader.py   Shallow git clone
   scanner.py       Finds reviewable source files
   indexer.py       AST index of functions and their calls
+  context.py       Enclosing function and callers for each finding
   ranking.py       De-duplication and severity ranking
   enricher.py      Batched LLM verification and fix suggestions
+  discovery.py     LLM review of whole functions for logic bugs
   analyzers/       Ruff and Bandit runners, shared exclusions
   llm/             LLMClient interface and Gemini client
-samples/seeded/    Deliberately vulnerable file for testing
+  static/          Web UI (HTML, CSS, JavaScript)
+samples/seeded/    Deliberately vulnerable file for quick tests
+samples/eval/      Evaluation files with planted bugs and ground truth
+evaluate.py        Computes precision and recall
 ```
 
-## Results
+## Evaluation
 
-Tested on a real Django project (Kosh), run in stages:
+`evaluate.py` runs the tool on `samples/eval/`: four small Python files with **12 planted issues** and a ground-truth file. Eight are pattern-based (SQL injection, `shell=True`, `pickle`, weak MD5, a hardcoded secret and so on). Four are logic bugs no static rule can catch (an inverted owner check, an off-by-one, division by zero on an empty list, stock going negative). One file, `clean.py`, has no bugs, so anything flagged there counts as a false alarm. A finding counts as a hit if it is in the right file within 1 line of a planted bug.
+
+| Approach | Precision | Recall |
+|---|---|---|
+| Static analysis only (Ruff + Bandit) | 100% | 67% (8/12) |
+| Static + LLM explanations | 100% | 67% (8/12) |
+| **Full pipeline (static + LLM + discovery)** | **100%** | **100% (12/12)** |
+| LLM only, no static tools (baseline) | 90–100% | 75–92% (9–11/12) |
+
+The full pipeline scored the same in all 3 runs. The baseline varied between runs and missed the hardcoded secret every time. The static tools found all 8 pattern-based bugs but none of the 4 logic bugs, and the LLM-only baseline found most logic bugs but missed pattern-based ones in some runs. Combining the two covers both.
+
+**Limits of this evaluation:** the set is small, the files are tiny (so the baseline can read each whole file), the bugs were planted by us, and results were averaged over only 3 runs. It shows the approach works, but it is not a benchmark.
+
+Reproduce with:
+
+```
+uv run python evaluate.py
+```
+
+## Noise reduction on a real project
+
+Tested on a real-world Django project, measured before the discovery pass was added:
 
 | Stage | Findings |
 |---|---|
@@ -112,22 +142,17 @@ Tested on a real Django project (Kosh), run in stages:
 | After noise filtering | 102 |
 | With LLM explanations (capped to save quota) | 33 |
 
-On the seeded sample, Bandit caught all 6 planted vulnerabilities: hardcoded password, `shell=True`, `eval`, MD5, `pickle` and SQL injection.
-
-Precision and recall against a baseline: _to be added._
-
 ## Limitations and Roadmap
 
 - Only Python is analysed so far.
-- The function and call index (`indexer.py`) is built but not yet used in LLM prompts, so cross-file context is still to come.
-- Planned: Semgrep, a Groq fallback provider, a web UI and a GitHub PR bot.
+- Discovery reviews the first 30 functions per repository (3 calls of 10 functions) to protect the free quota, so it does not cover very large repositories fully.
+- Function callers are matched by name only, so two functions with the same name can be confused.
+- LLM verdicts can be wrong or inconsistent between runs, which is why findings are marked and never deleted.
+- Planned: Semgrep, a Groq fallback provider and a GitHub PR bot.
 - Gemini's free tier may use inputs to improve Google's models, so use the tool on public repositories only.
 
 ## Screenshots
 
 _To be added._
 
-## AI Tools Used
 
-- **Claude (Anthropic):** guidance and code assistance while building the project.
-- **Gemini API:** powers the finding explanations at runtime.
