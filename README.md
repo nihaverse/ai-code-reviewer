@@ -89,6 +89,15 @@ Each finding looks like:
 }
 ```
 
+### Run with Docker
+
+```bash
+docker build -t ai-code-reviewer .
+docker run --rm -p 8000:8000 --env-file .env ai-code-reviewer
+```
+
+Open http://localhost:8000. Create `.env` from `.env.example` first. The API key is passed at run time and is never stored in the image.
+
 ## Project Structure
 
 ```
