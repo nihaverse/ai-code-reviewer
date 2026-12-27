@@ -153,6 +153,8 @@ Tested on a real-world Django project, measured before the discovery pass was ad
 
 ## Screenshots
 
-_To be added._
+![Summary and filters](assets/screenshots/ui-summary.png)
+
+![Findings with explanations and fixes](assets/screenshots/ui-findings.png)
 
 
