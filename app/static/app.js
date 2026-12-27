@@ -89,6 +89,14 @@ function applyFilters() {
 
 filtersEl.addEventListener("change", applyFilters);
 
+function errorMessage(data, status) {
+  if (typeof data.detail === "string") return data.detail;
+  if (Array.isArray(data.detail) && data.detail.length > 0) {
+    return data.detail.map((d) => d.msg.replace(/^Value error, /, "")).join("; ");
+  }
+  return `Request failed (status ${status}).`;
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   button.disabled = true;
@@ -97,8 +105,8 @@ form.addEventListener("submit", async (event) => {
   filtersEl.hidden = true;
   statusEl.textContent = "Analysing… this can take a minute for large repos.";
 
-  llmUsed = document.getElementById("use-llm").checked;  
-    
+  llmUsed = document.getElementById("use-llm").checked;
+
   try {
     const response = await fetch("/review", {
       method: "POST",
@@ -108,9 +116,9 @@ form.addEventListener("submit", async (event) => {
         use_llm: document.getElementById("use-llm").checked,
       }),
     });
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      statusEl.textContent = "Error: " + (data.detail ? JSON.stringify(data.detail) : response.status);
+      statusEl.textContent = "Error: " + errorMessage(data, response.status);
       return;
     }
     statusEl.textContent = "Done.";
