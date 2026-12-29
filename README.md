@@ -36,6 +36,7 @@ Key design points:
 - `ast` for the function and call index
 - Plain HTML, CSS and JavaScript for the web UI
 - `uv` for dependency management
+- **Groq** (`openai/gpt-oss-120b`), optional backup LLM used if Gemini fails
 
 ## Setup
 
@@ -55,6 +56,8 @@ GEMINI_API_KEY=your-key-here
 ```
 
 Get a free key from [Google AI Studio](https://aistudio.google.com). No billing is needed.
+
+`GROQ_API_KEY` is optional. If set, the review automatically switches to Groq when Gemini is down or rate-limited. Get a free key at console.groq.com. Model names are configurable with `GEMINI_MODEL` and `GROQ_MODEL`.
 
 ## Run Locally
 
@@ -159,6 +162,7 @@ Tested on a real-world Django project, measured before the discovery pass was ad
 - LLM verdicts can be wrong or inconsistent between runs, which is why findings are marked and never deleted.
 - Planned: Semgrep, a Groq fallback provider and a GitHub PR bot.
 - Gemini's free tier may use inputs to improve Google's models, so use the tool on public repositories only.
+- Groq's free tier may also use inputs for training, so use public repositories only, same as with Gemini.
 
 ## Screenshots
 
