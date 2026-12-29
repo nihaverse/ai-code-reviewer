@@ -37,6 +37,7 @@ Key design points:
 - Plain HTML, CSS and JavaScript for the web UI
 - `uv` for dependency management
 - **Groq** (`openai/gpt-oss-120b`), optional backup LLM used if Gemini fails
+- **Semgrep** (`p/security-audit`), pattern-based security scanner that also covers non-Python files
 
 ## Setup
 
@@ -163,6 +164,7 @@ Tested on a real-world Django project, measured before the discovery pass was ad
 - Planned: Semgrep, a Groq fallback provider and a GitHub PR bot.
 - Gemini's free tier may use inputs to improve Google's models, so use the tool on public repositories only.
 - Groq's free tier may also use inputs for training, so use public repositories only, same as with Gemini.
+- Semgrep downloads its rules from the Semgrep registry on each scan, so the first scan needs internet access. If it is unavailable, the review continues with Ruff and Bandit only.
 
 ## Screenshots
 
