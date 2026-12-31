@@ -35,6 +35,19 @@ def analyze_local(
     return findings
 
 
+def llm_warning(findings: list[Finding], use_llm: bool) -> list[str]:
+    """Warn when the LLM was requested but produced no explanation at all."""
+    if not use_llm:
+        return []
+    eligible = [f for f in findings if f.category != "style"]
+    if eligible and not any(f.explanation for f in eligible):
+        return [
+            "AI explanations are unavailable right now (the LLM could not be "
+            "reached). Showing static analysis results only."
+        ]
+    return []
+
+
 def run_review(repo_url: str, use_llm: bool = True) -> list[Finding]:
     root = clone_repo(repo_url)
     try:

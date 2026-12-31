@@ -7,8 +7,8 @@ from fastapi.staticfiles import StaticFiles
 
 from fastapi import FastAPI, HTTPException
 
-from app.pipeline import run_review
-from app.schemas import Finding, ReviewRequest
+from app.pipeline import llm_warning,run_review
+from app.schemas import ReviewResponse, ReviewRequest
 
 app = FastAPI(title="AI Code Reviewer")
 
@@ -25,12 +25,15 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/review", response_model=list[Finding])
+@app.post("/review", response_model=ReviewResponse)
 def review(request: ReviewRequest):
     try:
-        return run_review(str(request.repo_url), request.use_llm)
+        findings = run_review(str(request.repo_url), request.use_llm)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as err:
         raise HTTPException(
             status_code=400, detail="Could not clone the repository"
         ) from err
-    
+    return ReviewResponse(
+        findings=findings,
+        warnings=llm_warning(findings, request.use_llm),
+    )

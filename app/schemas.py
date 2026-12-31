@@ -34,4 +34,7 @@ class Finding(BaseModel):
     suggested_fix: str | None = None
     confidence: float | None = None
     likely_false_positive: bool = False
-    
+
+class ReviewResponse(BaseModel):
+    findings: list[Finding]
+    warnings: list[str] = []

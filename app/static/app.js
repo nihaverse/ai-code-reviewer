@@ -45,6 +45,12 @@ function renderSummary(findings) {
   );
 }
 
+function showWarnings(warnings) {
+  const box = document.getElementById("warning");
+  box.textContent = (warnings || []).join(" ");
+  box.hidden = box.textContent === "";
+}
+
 function renderFinding(f) {
   const card = el("article", `card sev-${f.severity}` + (f.likely_false_positive ? " fp" : ""));
 
@@ -103,6 +109,8 @@ form.addEventListener("submit", async (event) => {
   summaryEl.replaceChildren();
   resultsEl.replaceChildren();
   filtersEl.hidden = true;
+  document.getElementById("warning").hidden = true;
+  statusEl.textContent = "Analysing… this can take a minute for large repos.";
   statusEl.textContent = "Analysing… this can take a minute for large repos.";
 
   llmUsed = document.getElementById("use-llm").checked;
@@ -122,8 +130,9 @@ form.addEventListener("submit", async (event) => {
       return;
     }
     statusEl.textContent = "Done.";
-    allFindings = data;
-    renderSummary(data);
+    allFindings = data.findings;
+    renderSummary(data.findings);
+    showWarnings(data.warnings);
     filtersEl.hidden = false;
     applyFilters();
   } catch (err) {
