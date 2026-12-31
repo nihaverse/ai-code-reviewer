@@ -11,7 +11,7 @@ Reviewers spend precious time on routine bugs, security slips and style nits. Th
 Static analysis tools find known bad patterns first. The LLM then does two jobs: it explains and verifies what the tools found, and it reviews whole functions for logic bugs that no rule can catch.
 
 ```
-GitHub repo URL → shallow clone → scan source files → Ruff + Bandit
+GitHub repo URL → shallow clone → scan source files → Ruff + Bandit + Semgrep
   → rank & de-duplicate
   → LLM explains / verifies each finding (with the enclosing function and its callers)
   → LLM discovery pass for logic bugs
@@ -20,28 +20,27 @@ GitHub repo URL → shallow clone → scan source files → Ruff + Bandit
 
 Key design points:
 
-- **Grounded findings.** Explanations only cover issues the tools flagged. The LLM sees the whole enclosing function and its callers, built from an AST index of the repository, not just one line.
-- **Discovery pass for logic bugs.** Tools find patterns but not intent (an inverted permission check, an off-by-one). The LLM reviews each function for these. Discovered findings must point at a real line inside the function, are labelled `source: "llm"`, carry a "verify before applying" note, and are capped at medium severity.
-- **Mark, never delete.** If the LLM is at least 70% confident a finding is a false positive, it sets `likely_false_positive`. Nothing is removed from the report.
-- **Zero cost.** Free-tier Gemini plus open-source tools. Findings are batched, style issues skip the LLM, low-severity findings are capped at 5 explanations per rule, and a review uses at most 5 explanation calls and 3 discovery calls.
-- **Noise control.** Generated and test-only folders (`migrations`, `tests`, `docs`, `examples`) are excluded, as are formatter-level rules (line length, trailing whitespace) and message-style password false positives.
-- **Swappable LLM.** The pipeline talks to a small `LLMClient` interface, and Gemini calls retry with backoff on 429 and 503 errors.
-- **Safety.** Cloned code is only parsed, never executed. Only `https://github.com/<owner>/<repo>` URLs are accepted, git never prompts for credentials, file reads are checked to stay inside the repo (symlink protection), repository text is passed to the LLM as untrusted data, and LLM replies are validated with Pydantic. The web UI renders findings with `textContent` so repository text can't inject HTML.
+* **Grounded findings.** Explanations only cover issues the tools flagged. The LLM sees the whole enclosing function and its callers, built from an AST index of the repository, not just one line.
+* **Discovery pass for logic bugs.** Tools find patterns but not intent (an inverted permission check, an off-by-one). The LLM reviews each function for these. Discovered findings must point at a real line inside the function, are labelled `source: "llm"`, carry a "verify before applying" note, and are capped at medium severity.
+* **Mark, never delete.** If the LLM is at least 70% confident a finding is a false positive, it sets `likely_false_positive`. Nothing is removed from the report.
+* **Zero cost.** Free-tier Gemini (with an optional free Groq backup) plus open-source tools. Findings are batched, style issues skip the LLM, low-severity findings are capped at 5 explanations per rule, and a review uses at most 5 explanation calls and 3 discovery calls.
+* **Noise control.** Generated and test-only folders (`migrations`, `tests`, `docs`, `examples`) are excluded, as are formatter-level rules (line length, trailing whitespace) and message-style password false positives.
+* **Swappable LLM with a fallback.** The pipeline talks to a small `LLMClient` interface. Gemini calls retry with backoff on 429 and 503 errors. If Gemini still fails and `GROQ_API_KEY` is set, the rest of that review switches to Groq.
+* **Failures are visible.** If the LLM was requested but could not explain anything, the response carries a warning and the web UI shows a banner, instead of silently returning unexplained findings.
+* **Safety.** Cloned code is only parsed, never executed. Only `https://github.com/<owner>/<repo>` URLs are accepted, git never prompts for credentials, file reads are checked to stay inside the repo (symlink protection), repository text is passed to the LLM as untrusted data, and LLM replies are validated with Pydantic. The web UI renders findings with `textContent` so repository text can't inject HTML.
 
 ## Tech Stack
 
-- Python, FastAPI, Uvicorn, Pydantic
-- Ruff (bugs and style) and Bandit (security)
-- Gemini API (`google-genai`), `python-dotenv`
-- `ast` for the function and call index
-- Plain HTML, CSS and JavaScript for the web UI
-- `uv` for dependency management
-- **Groq** (`openai/gpt-oss-120b`), optional backup LLM used if Gemini fails
-- **Semgrep** (`p/security-audit`), pattern-based security scanner that also covers non-Python files
+* Python, FastAPI, Uvicorn, Pydantic
+* Ruff (bugs and style), Bandit (security) and Semgrep (`p/security-audit`, pattern-based security scanner)
+* Gemini API (`google-genai`) with an optional Groq backup (`openai/gpt-oss-120b`), `python-dotenv`
+* `ast` for the function and call index
+* Plain HTML, CSS and JavaScript for the web UI
+* `uv` for dependency management, pytest for tests, Docker for packaging
 
 ## Setup
 
-Requirements: Python 3.11+, Git, [uv](https://docs.astral.sh/uv/).
+Requirements: Python 3.14+ (uv can install it for you), Git, [uv](https://docs.astral.sh/uv/).
 
 ```
 git clone https://github.com/nihaverse/ai-code-reviewer
@@ -53,12 +52,18 @@ Create a `.env` file in the project root (see `.env.example`):
 
 ```
 GEMINI_API_KEY=your-key-here
-# optional: GEMINI_MODEL=gemini-3.5-flash-lite
+# optional backup provider:
+# GROQ_API_KEY=your-key-here
+# optional model overrides:
+# GEMINI_MODEL=gemini-3.5-flash-lite
+# GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-Get a free key from [Google AI Studio](https://aistudio.google.com). No billing is needed.
+Get a free Gemini key from [Google AI Studio](https://aistudio.google.com). No billing is needed.
 
-`GROQ_API_KEY` is optional. If set, the review automatically switches to Groq when Gemini is down or rate-limited. Get a free key at console.groq.com. Model names are configurable with `GEMINI_MODEL` and `GROQ_MODEL`.
+`GROQ_API_KEY` is optional. If set, the review automatically switches to Groq when Gemini is down or rate-limited. Get a free key at [console.groq.com](https://console.groq.com).
+
+Don't put quotes around values in `.env` (write `GEMINI_API_KEY=abc`, not `GEMINI_API_KEY="abc"`). Docker passes quotes through literally and the key is then rejected.
 
 ## Run Locally
 
@@ -66,8 +71,8 @@ Get a free key from [Google AI Studio](https://aistudio.google.com). No billing 
 uv run python -m uvicorn app.main:app --reload
 ```
 
-- **Web UI:** open `http://127.0.0.1:8000`, paste a GitHub repository URL and click **Review**. Findings can be filtered by category, severity and likely false positives.
-- **API docs:** `http://127.0.0.1:8000/docs`. Send `POST /review` with:
+* **Web UI:** open `http://127.0.0.1:8000`, paste a GitHub repository URL and click **Review**. Findings can be filtered by category, severity and likely false positives.
+* **API docs:** `http://127.0.0.1:8000/docs`. Send `POST /review` with:
 
 ```json
 {"repo_url": "https://github.com/<owner>/<repo>", "use_llm": true}
@@ -75,21 +80,26 @@ uv run python -m uvicorn app.main:app --reload
 
 Set `"use_llm": false` for static analysis only (faster, uses no API quota).
 
-Each finding looks like:
+The response has two fields: `findings` (the list of findings) and `warnings` (messages such as "AI explanations are unavailable", empty when all is well):
 
 ```json
 {
-  "file": "samples/seeded/vulnerable.py",
-  "line": 9,
-  "category": "security",
-  "severity": "high",
-  "rule_id": "B602",
-  "message": "subprocess call with shell=True identified, security issue.",
-  "source": "bandit",
-  "explanation": "...",
-  "suggested_fix": "...",
-  "confidence": 0.95,
-  "likely_false_positive": false
+  "findings": [
+    {
+      "file": "samples/seeded/vulnerable.py",
+      "line": 9,
+      "category": "security",
+      "severity": "high",
+      "rule_id": "B602",
+      "message": "subprocess call with shell=True identified, security issue.",
+      "source": "bandit",
+      "explanation": "...",
+      "suggested_fix": "...",
+      "confidence": 0.95,
+      "likely_false_positive": false
+    }
+  ],
+  "warnings": []
 }
 ```
 
@@ -100,16 +110,22 @@ docker build -t ai-code-reviewer .
 docker run --rm -p 8000:8000 --env-file .env ai-code-reviewer
 ```
 
-Open http://localhost:8000. Create `.env` from `.env.example` first. The API key is passed at run time and is never stored in the image.
+Open http://localhost:8000. Create `.env` from `.env.example` first. The API keys are passed at run time and are never stored in the image.
 
-> Don't put quotes around values in `.env` (write `GEMINI_API_KEY=abc`, not `GEMINI_API_KEY="abc"`). Docker passes quotes through literally and the key is then rejected.
+## Run the Tests
+
+```
+uv run python -m pytest -q
+```
+
+The tests cover ranking, URL validation, enrichment, discovery, the Groq fallback and the UI warning rule. They use fake LLM clients, so they need no API key and make no network calls.
 
 ## Project Structure
 
 ```
 app/
   main.py          FastAPI app, /review endpoint, serves the UI
-  schemas.py       Request and Finding models (GitHub-only URL validation)
+  schemas.py       Request, Finding and response models (GitHub-only URL validation)
   pipeline.py      Clone → analyse → rank → explain → discover
   repo_loader.py   Shallow git clone
   scanner.py       Finds reviewable source files
@@ -118,12 +134,14 @@ app/
   ranking.py       De-duplication and severity ranking
   enricher.py      Batched LLM verification and fix suggestions
   discovery.py     LLM review of whole functions for logic bugs
-  analyzers/       Ruff and Bandit runners, shared exclusions
-  llm/             LLMClient interface and Gemini client
+  analyzers/       Ruff, Bandit and Semgrep runners, shared exclusions
+  llm/             LLMClient interface, Gemini and Groq clients, fallback
   static/          Web UI (HTML, CSS, JavaScript)
+tests/             Unit tests (no network, fake LLM clients)
 samples/seeded/    Deliberately vulnerable file for quick tests
 samples/eval/      Evaluation files with planted bugs and ground truth
 evaluate.py        Computes precision and recall
+Dockerfile         One-command setup
 ```
 
 ## Evaluation
@@ -131,15 +149,17 @@ evaluate.py        Computes precision and recall
 `evaluate.py` runs the tool on `samples/eval/`: four small Python files with **12 planted issues** and a ground-truth file. Eight are pattern-based (SQL injection, `shell=True`, `pickle`, weak MD5, a hardcoded secret and so on). Four are logic bugs no static rule can catch (an inverted owner check, an off-by-one, division by zero on an empty list, stock going negative). One file, `clean.py`, has no bugs, so anything flagged there counts as a false alarm. A finding counts as a hit if it is in the right file within 1 line of a planted bug.
 
 | Approach | Precision | Recall |
-|---|---|---|
-| Static analysis only (Ruff + Bandit) | 100% | 67% (8/12) |
+| --- | --- | --- |
+| Static analysis only (Ruff + Bandit + Semgrep) | 100% | 67% (8/12) |
 | Static + LLM explanations | 100% | 67% (8/12) |
 | **Full pipeline (static + LLM + discovery)** | **100%** | **100% (12/12)** |
 | LLM only, no static tools (baseline) | 90–100% | 75–92% (9–11/12) |
 
 The full pipeline scored the same in all 3 runs. The baseline varied between runs and missed the hardcoded secret every time. The static tools found all 8 pattern-based bugs but none of the 4 logic bugs, and the LLM-only baseline found most logic bugs but missed pattern-based ones in some runs. Combining the two covers both.
 
-**Limits of this evaluation:** the set is small, the files are tiny (so the baseline can read each whole file), the bugs were planted by us, and results were averaged over only 3 runs. It shows the approach works, but it is not a benchmark.
+The static-only row was re-run after Semgrep was added and did not change (Semgrep's findings on the sample files overlap with Bandit's and are merged). The LLM rows were measured with Ruff + Bandit and Gemini before Semgrep and the Groq fallback were added.
+
+**Limits of this evaluation:** the set is small, the files are tiny (so the baseline can read each whole file), the bugs were planted by the author, and results were averaged over only 3 runs. It shows the approach works, but it is not a benchmark.
 
 Reproduce with:
 
@@ -149,29 +169,26 @@ uv run python evaluate.py
 
 ## Noise reduction on a real project
 
-Tested on a real-world Django project, measured before the discovery pass was added:
+Tested on a real-world Django project, measured before the discovery pass and Semgrep were added:
 
 | Stage | Findings |
-|---|---|
+| --- | --- |
 | Raw Ruff + Bandit output | 1,092 |
 | After noise filtering | 102 |
 | With LLM explanations (capped to save quota) | 33 |
 
 ## Limitations and Roadmap
 
-- Only Python is analysed so far.
-- Discovery reviews the first 30 functions per repository (3 calls of 10 functions) to protect the free quota, so it does not cover very large repositories fully.
-- Function callers are matched by name only, so two functions with the same name can be confused.
-- LLM verdicts can be wrong or inconsistent between runs, which is why findings are marked and never deleted.
-- Planned: Semgrep, a Groq fallback provider and a GitHub PR bot.
-- Gemini's free tier may use inputs to improve Google's models, so use the tool on public repositories only.
-- Groq's free tier may also use inputs for training, so use public repositories only, same as with Gemini.
-- Semgrep downloads its rules from the Semgrep registry on each scan, so the first scan needs internet access. If it is unavailable, the review continues with Ruff and Bandit only.
+* Ruff, Bandit and the LLM stages are built around Python. Semgrep also scans other languages for security patterns, but that has not been evaluated.
+* Discovery reviews the first 30 functions per repository (3 calls of 10 functions) to protect the free quota, so it does not cover very large repositories fully.
+* Function callers are matched by name only, so two functions with the same name can be confused.
+* LLM verdicts can be wrong or inconsistent between runs, and differ between Gemini and the Groq fallback. This is why findings are marked and never deleted.
+* Semgrep downloads its rules from the Semgrep registry on each scan, so the first scan needs internet access. If it is unavailable, the review continues with Ruff and Bandit only.
+* Gemini's and Groq's free tiers may use inputs to improve their models, so use the tool on public repositories only.
+* Planned: a GitHub PR bot.
 
 ## Screenshots
 
 ![Summary and filters](assets/screenshots/ui-summary.png)
 
 ![Findings with explanations and fixes](assets/screenshots/ui-findings.png)
-
-
