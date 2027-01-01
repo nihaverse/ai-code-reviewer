@@ -152,14 +152,14 @@ Dockerfile         One-command setup
 | --- | --- | --- |
 | Static analysis only (Ruff + Bandit + Semgrep) | 100% | 67% (8/12) |
 | Static + LLM explanations | 100% | 67% (8/12) |
-| **Full pipeline (static + LLM + discovery)** | **100%** | **100% (12/12)** |
+| **Full pipeline (static + LLM + discovery)** | **100%** | **92–100% (11–12/12)** |
 | LLM only, no static tools (baseline) | 90–100% | 75–92% (9–11/12) |
 
-The full pipeline scored the same in all 3 runs. The baseline varied between runs and missed the hardcoded secret every time. The static tools found all 8 pattern-based bugs but none of the 4 logic bugs, and the LLM-only baseline found most logic bugs but missed pattern-based ones in some runs. Combining the two covers both.
+The full pipeline found all 8 pattern-based bugs in every run and scored 12/12 in most runs. In some runs it scored 11/12: the missed bug was `inventory.py:10` (stock can go negative), the subtlest of the four logic bugs because it is a missing check, not a wrong line. LLM output varies between runs, so a range is reported instead of a single number. The baseline also varied and missed the hardcoded secret in every run. The static tools found all 8 pattern-based bugs but none of the 4 logic bugs, and the LLM-only baseline found most logic bugs but missed pattern-based ones. Combining the two covers both.
 
-The static-only row was re-run after Semgrep was added and did not change (Semgrep's findings on the sample files overlap with Bandit's and are merged). The LLM rows were measured with Ruff + Bandit and Gemini before Semgrep and the Groq fallback were added.
+Semgrep did not change the static results: its findings on the sample files overlap with Bandit's and are merged. The ranges combine runs made before and after Semgrep and the Groq fallback were added.
 
-**Limits of this evaluation:** the set is small, the files are tiny (so the baseline can read each whole file), the bugs were planted by the author, and results were averaged over only 3 runs. It shows the approach works, but it is not a benchmark.
+**Limits of this evaluation:** the set is small, the files are tiny (so the baseline can read each whole file), the bugs were planted by the author, and only a handful of runs were made. It shows the approach works, but it is not a benchmark.
 
 Reproduce with:
 
@@ -192,3 +192,4 @@ Tested on a real-world Django project, measured before the discovery pass and Se
 ![Summary and filters](assets/screenshots/ui-summary.png)
 
 ![Findings with explanations and fixes](assets/screenshots/ui-findings.png)
+
